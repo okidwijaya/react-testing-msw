@@ -4,15 +4,17 @@ Aplikasi tabel manajemen user berbasis React. Menampilkan daftar user dari API d
 
 ## Tech Stack
 
-| Kebutuhan         | Library                             |
-| ----------------- | ----------------------------------- |
-| UI framework      | React + TypeScript                  |
-| Build tool        | Vite                                |
-| Komponen UI       | Material UI (MUI) + MUI X Data Grid |
-| Test runner       | Vitest                              |
-| Component testing | React Testing Library + user-event  |
-| Mock API          | MSW (Mock Service Worker)           |
-| Environment test  | jsdom                               |
+| Kebutuhan         | Library                                       |
+| ----------------- | --------------------------------------------- |
+| UI framework      | React 19 + TypeScript                         |
+| Build tool        | Vite                                          |
+| Komponen UI       | Material UI (MUI) + MUI X Data Grid           |
+| Test runner       | Vitest                                        |
+| Component testing | React Testing Library + user-event + jest-dom |
+| Mock API          | MSW (Mock Service Worker)                     |
+| Environment test  | jsdom                                         |
+| Coverage          | @vitest/coverage-v8                           |
+| Linting           | ESLint + typescript-eslint                    |
 
 ## Fitur
 
@@ -31,18 +33,21 @@ npm install
 # jalankan dev server
 npm run dev
 
-# jalankan semua test sekali
-npx vitest run
+# build production dan preview
+npm run build
+npm run preview
 
-# mode watch (jalan ulang otomatis saat file berubah)
-npx vitest
+# lint
+npm run lint
+
+# test
+npm run test            # mode watch (jalan ulang otomatis saat file berubah)
+npm run test:run        # jalankan semua test sekali
+npm run test:coverage   # jalankan test dengan coverage report
 
 # jalankan satu file atau satu test
 npx vitest run src/components/DataGridUser.test.tsx
 npx vitest run -t "should delete user after confirmation"
-
-# coverage report
-npx vitest run --coverage
 ```
 
 ## Struktur Folder
@@ -120,22 +125,3 @@ Merender komponen utuh dan mensimulasikan interaksi user sungguhan:
 
 - Tombol menu aksi di data grid memiliki label bawaan MUI `"more"`. Test bergantung pada label ini, jadi bisa perlu disesuaikan saat upgrade MUI X.
 - Saat dialog terbuka, MUI memberi `aria-hidden` pada konten di belakangnya. Untuk mengecek isi grid pada kondisi itu, query memakai `{ hidden: true }`.
-
-## Keterbatasan yang Diketahui
-
-Project ini belum siap production. Yang belum dikerjakan:
-
-- Filter dan sort masih `client` padahal pagination `server`, sehingga di data besar filter hanya berlaku pada halaman yang tampil
-- Request lama belum benar-benar dibatalkan (`AbortController` belum meneruskan `signal` ke service)
-- Aksi Edit dan Toggle Status masih placeholder (`console.log`)
-- Belum ada autentikasi, otorisasi, atau penanganan sesi
-- Data mock hanya 1 user, belum ada skenario banyak halaman atau data kosong
-- Belum ada E2E test, CI pipeline, dan coverage threshold
-
-## Rencana Pengembangan
-
-1. Server-side filter dan sort, beserta test parameter query yang dikirim ke API
-2. Data mock lebih realistis (banyak user, banyak halaman)
-3. CI (GitHub Actions): lint, typecheck, dan `vitest run --coverage` di setiap pull request
-4. E2E test (Playwright) untuk alur utama
-5. Implementasi Edit dan Toggle Status beserta test-nya
