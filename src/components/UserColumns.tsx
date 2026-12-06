@@ -1,5 +1,8 @@
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutlined";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import ToggleOnOutlinedIcon from "@mui/icons-material/ToggleOnOutlined";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
+import { Chip } from "@mui/material";
 import type { GridColDef } from "@mui/x-data-grid";
 import { GridActionsCellItem } from "@mui/x-data-grid";
 import type { User } from "../types/user";
@@ -13,7 +16,9 @@ interface UserColumnActions {
 
 export const getUserColumns = ({
   onView,
+  onEdit,
   onDelete,
+  onToggleStatus,
 }: UserColumnActions): GridColDef<User>[] => [
   {
     field: "id",
@@ -47,7 +52,13 @@ export const getUserColumns = ({
     field: "isActive",
     headerName: "Status",
     width: 120,
-    type: "boolean",
+    renderCell: ({ row }) => (
+      <Chip
+        label={row.isActive ? "Active" : "Inactive"}
+        color={row.isActive ? "success" : "default"}
+        size="small"
+      />
+    ),
   },
   {
     field: "actions",
@@ -60,6 +71,20 @@ export const getUserColumns = ({
         icon={<VisibilityOutlinedIcon />}
         label="View Details"
         onClick={() => onView(row)}
+        showInMenu
+      />,
+      <GridActionsCellItem
+        key="edit"
+        icon={<EditOutlinedIcon />}
+        label="Edit User"
+        onClick={() => onEdit(row)}
+        showInMenu
+      />,
+      <GridActionsCellItem
+        key="status"
+        icon={<ToggleOnOutlinedIcon />}
+        label={row.isActive ? "Deactivate User" : "Activate User"}
+        onClick={() => onToggleStatus(row)}
         showInMenu
       />,
       <GridActionsCellItem

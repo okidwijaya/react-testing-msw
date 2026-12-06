@@ -13,6 +13,7 @@ import {
   DialogTitle,
   Divider,
   Grid,
+  TextField,
   Typography,
 } from "@mui/material";
 
@@ -22,6 +23,7 @@ import {
   DataGrid,
   type GridFilterModel,
   type GridPaginationModel,
+  type GridRowSelectionModel,
   type GridSortModel,
 } from "@mui/x-data-grid";
 
@@ -40,6 +42,27 @@ export default function DataGridUser() {
   const [deleting, setDeleting] = useState(false);
 
   const [detailDialogOpen, setDetailDialogOpen] = useState(false);
+
+  const [editDialogOpen, setEditDialogOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [editForm, setEditForm] = useState({
+    fullName: "",
+    username: "",
+    email: "",
+    phone: "",
+  });
+
+  const [rowSelectionModel, setRowSelectionModel] =
+    useState<GridRowSelectionModel>({
+      type: "include",
+      ids: new Set(),
+    });
+
+  const [bulkLoading, setBulkLoading] = useState(false);
+
+  const selectedIds = Array.from(rowSelectionModel.ids).filter(
+    (id): id is number => typeof id === "number",
+  );
 
   const handleView = useCallback((user: User) => {
     setSelectedUser(user);
@@ -63,18 +86,176 @@ export default function DataGridUser() {
 
   const [sortModel, setSortModel] = useState<GridSortModel>([]);
 
-  const handleEdit = useCallback((user: User) => {
-    console.log("Edit user:", user);
+  const handleToggleStatus = useCallback(async (user: User) => {
+    const nextStatus = !user.isActive;
+
+    try {
+      setError(null);
+
+      const updatedUser = await userService.updateUser(user.id, {
+        isActive: nextStatus,
+      });
+
+      setRows((prev) =>
+        prev.map((item) =>
+          item.id === user.id
+            ? { ...item, isActive: updatedUser.isActive }
+            : item,
+        ),
+      );
+
+      setSelectedUser((prev) =>
+        prev?.id === user.id
+          ? { ...prev, isActive: updatedUser.isActive }
+          : prev,
+      );
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Failed to update user status",
+      );
+    }
   }, []);
 
-  const handleToggleStatus = useCallback((user: User) => {
-    console.log("Toggle user status:", user);
+  const handleEdit = useCallback((user: User) => {
+    setSelectedUser(user);
+    setEditForm({
+      fullName: user.fullName ?? "",
+      username: user.username ?? "",
+      email: user.email ?? "",
+      phone: user.phone ?? "",
+    });
+    setEditDialogOpen(true);
   }, []);
+
+  const handleCloseEdit = () => {
+    if (saving) return;
+    setEditDialogOpen(false);
+    setSelectedUser(null);
+  };
+
+  const handleEditChange =
+    (field: keyof typeof editForm) =>
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      setEditForm((prev) => ({ ...prev, [field]: e.target.value }));
+    };
+
+  const handleSaveEdit = async () => {
+    if (!selectedUser || saving) return;
+
+    try {
+      setSaving(true);
+      setError(null);
+
+      const updatedUser = await userService.updateUser(selectedUser.id, {
+        fullName: editForm.fullName.trim(),
+        username: editForm.username.trim(),
+        email: editForm.email.trim(),
+        phone: editForm.phone.trim(),
+      });
+
+      setRows((prev) =>
+        prev.map((item) =>
+          item.id === selectedUser.id ? { ...item, ...updatedUser } : item,
+        ),
+      );
+
+      setEditDialogOpen(false);
+      setSelectedUser(null);
+    } catch (error) {
+      setError(
+        error instanceof Error ? error.message : "Failed to update user",
+      );
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const handleDelete = useCallback((user: User) => {
     setSelectedUser(user);
     setDeleteDialogOpen(true);
   }, []);
+
+  const handleBulkStatusChange = async (isActive: boolean) => {
+    if (selectedIds.length === 0 || bulkLoading) return;
+
+    try {
+      setBulkLoading(true);
+      setError(null);
+
+      const results = await Promise.allSettled(
+        selectedIds.map((id) => userService.updateUser(id, { isActive })),
+      );
+
+      const successfulIds = selectedIds.filter(
+        (_, index) => results[index].status === "fulfilled",
+      );
+
+      const failedCount = results.length - successfulIds.length;
+
+      setRows((prev) =>
+        prev.map((user) =>
+          successfulIds.includes(user.id) ? { ...user, isActive } : user,
+        ),
+      );
+
+      setRowSelectionModel({
+        type: "include",
+        ids: new Set(),
+      });
+
+      if (failedCount > 0) {
+        setError(
+          `${successfulIds.length} users updated, ${failedCount} failed.`,
+        );
+      }
+    } finally {
+      setBulkLoading(false);
+    }
+  };
+
+  const handleBulkDelete = async () => {
+    if (selectedIds.length === 0 || bulkLoading) return;
+
+    const confirmed = window.confirm(
+      `Are you sure you want to delete ${selectedIds.length} users?`,
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setBulkLoading(true);
+      setError(null);
+
+      const results = await Promise.allSettled(
+        selectedIds.map((id) => userService.deleteUser(id)),
+      );
+
+      const successfulIds = selectedIds.filter(
+        (_, index) => results[index].status === "fulfilled",
+      );
+
+      const failedCount = results.length - successfulIds.length;
+
+      setRows((prev) =>
+        prev.filter((user) => !successfulIds.includes(user.id)),
+      );
+
+      setRowCount((prev) => Math.max(0, prev - successfulIds.length));
+
+      setRowSelectionModel({
+        type: "include",
+        ids: new Set(),
+      });
+
+      if (failedCount > 0) {
+        setError(
+          `${successfulIds.length} users deleted, ${failedCount} failed.`,
+        );
+      }
+    } finally {
+      setBulkLoading(false);
+    }
+  };
 
   const handleCloseDelete = useCallback(() => {
     if (deleting) return;
@@ -171,6 +352,77 @@ export default function DataGridUser() {
 
   return (
     <>
+      <Dialog
+        open={editDialogOpen}
+        onClose={handleCloseEdit}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>Edit User</DialogTitle>
+
+        <DialogContent dividers>
+          <Grid container spacing={2} sx={{ mt: 0.5 }}>
+            <Grid size={{ xs: 12 }}>
+              <TextField
+                label="Full Name"
+                value={editForm.fullName}
+                onChange={handleEditChange("fullName")}
+                fullWidth
+                required
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField
+                label="Username"
+                value={editForm.username}
+                onChange={handleEditChange("username")}
+                fullWidth
+                required
+              />
+            </Grid>
+            <Grid size={{ xs: 12, sm: 6 }}>
+              <TextField
+                label="Phone"
+                value={editForm.phone}
+                onChange={handleEditChange("phone")}
+                fullWidth
+              />
+            </Grid>
+            <Grid size={{ xs: 12 }}>
+              <TextField
+                label="Email"
+                type="email"
+                value={editForm.email}
+                onChange={handleEditChange("email")}
+                fullWidth
+                required
+              />
+            </Grid>
+          </Grid>
+        </DialogContent>
+
+        <DialogActions sx={{ px: 3, py: 2 }}>
+          <Button onClick={handleCloseEdit} disabled={saving} color="inherit">
+            Cancel
+          </Button>
+          <Button
+            onClick={handleSaveEdit}
+            variant="contained"
+            disabled={
+              saving ||
+              !editForm.fullName.trim() ||
+              !editForm.username.trim() ||
+              !editForm.email.trim()
+            }
+            startIcon={
+              saving ? <CircularProgress size={16} color="inherit" /> : null
+            }
+          >
+            {saving ? "Saving..." : "Save Changes"}
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <Dialog
         open={detailDialogOpen}
         onClose={handleCloseDetail}
@@ -413,11 +665,57 @@ export default function DataGridUser() {
           </Button>
         </Box>
 
+        <Box
+          sx={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 2,
+            mb: 2,
+            flexWrap: "wrap",
+          }}
+        >
+          <Typography variant="body2" color="text.secondary">
+            {selectedIds.length} user(s) selected
+          </Typography>
+
+          {selectedIds.length > 0 && (
+            <Box sx={{ display: "flex", gap: 1, flexWrap: "wrap" }}>
+              <Button
+                variant="outlined"
+                color="success"
+                disabled={bulkLoading}
+                onClick={() => handleBulkStatusChange(true)}
+              >
+                Activate Selected
+              </Button>
+
+              <Button
+                variant="outlined"
+                color="warning"
+                disabled={bulkLoading}
+                onClick={() => handleBulkStatusChange(false)}
+              >
+                Deactivate Selected
+              </Button>
+
+              <Button
+                variant="contained"
+                color="error"
+                disabled={bulkLoading}
+                onClick={handleBulkDelete}
+              >
+                Delete Selected
+              </Button>
+            </Box>
+          )}
+        </Box>
+
         <Box sx={{ height: 600, width: "100%" }}>
           <DataGrid
             rows={rows}
             columns={columns}
-            loading={loading}
+            loading={loading || bulkLoading}
             rowCount={rowCount}
             pagination
             paginationMode="server"
@@ -432,6 +730,9 @@ export default function DataGridUser() {
             onFilterModelChange={setFilterModel}
             checkboxSelection
             disableRowSelectionOnClick
+            rowSelectionModel={rowSelectionModel}
+            onRowSelectionModelChange={setRowSelectionModel}
+            keepNonExistentRowsSelected
             showToolbar
             slotProps={{
               toolbar: {
